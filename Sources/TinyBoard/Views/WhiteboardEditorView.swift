@@ -56,7 +56,7 @@ struct WhiteboardEditorView: View {
                             .font(.system(size: 9, weight: .semibold, design: .monospaced))
                             .foregroundStyle(.secondary)
                     }
-                    .frame(width: 34, height: 34)
+                    .frame(width: 36, height: 38)
                     .background(
                         RoundedRectangle(cornerRadius: 7)
                             .fill(document.selectedTool == tool ? Color.accentColor.opacity(0.18) : Color.clear)
@@ -125,9 +125,10 @@ struct WhiteboardEditorView: View {
             .buttonStyle(.borderedProminent)
             .help("Quick Save (⌘S)")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.bar)
+        .padding(.horizontal, 14)
+        .padding(.top, 16)
+        .padding(.bottom, 10)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private var bottomStyleBar: some View {
