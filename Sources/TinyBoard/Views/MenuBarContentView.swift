@@ -32,6 +32,38 @@ struct MenuBarContentView: View {
             Text(menuTitle("New Blank Whiteboard", for: .openWhiteboard))
         }
 
+        Button {
+            controller.toggleScreenOverlay()
+        } label: {
+            Text(menuTitle("Draw on Screen (Transparent)", for: .openScreenOverlay))
+        }
+
+        Menu("Output Monitor") {
+            Button {
+                controller.settingsStore.settings.targetDisplayID = nil
+            } label: {
+                if controller.settingsStore.settings.targetDisplayID == nil {
+                    Label("Auto (Under Cursor)", systemImage: "checkmark")
+                } else {
+                    Text("Auto (Under Cursor)")
+                }
+            }
+
+            Divider()
+
+            ForEach(controller.monitors) { monitor in
+                Button {
+                    controller.settingsStore.settings.targetDisplayID = monitor.displayID
+                } label: {
+                    if controller.settingsStore.settings.targetDisplayID == monitor.displayID {
+                        Label(monitor.displayLabel, systemImage: "checkmark")
+                    } else {
+                        Text(monitor.displayLabel)
+                    }
+                }
+            }
+        }
+
         Divider()
 
         if !controller.settingsStore.recentFiles.isEmpty {

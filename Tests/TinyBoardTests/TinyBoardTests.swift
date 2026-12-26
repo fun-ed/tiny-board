@@ -209,7 +209,31 @@ struct KeyComboAndSettingsTests {
         #expect(KeyCombo.defaultFullScreenCapture.displayString == "⌃⇧4")
         #expect(KeyCombo.defaultWindowCapture.displayString == "⌃⇧6")
         #expect(KeyCombo.defaultBlankWhiteboard.displayString == "⌃⇧W")
+        #expect(KeyCombo.defaultScreenOverlay.displayString == "⌃⇧D")
         #expect(KeyCombo.defaultRegionCapture.hasRequiredModifier)
+    }
+
+    @Test("MonitorInfo formats readable Screen N label")
+    func monitorInfoFormatting() {
+        let main = MonitorInfo(
+            displayID: 1,
+            index: 1,
+            localizedName: "Built-in Retina Display",
+            pixelWidth: 3420,
+            pixelHeight: 2224,
+            isMain: true
+        )
+        let ext = MonitorInfo(
+            displayID: 2,
+            index: 2,
+            localizedName: "DELL U2723QE",
+            pixelWidth: 3840,
+            pixelHeight: 2160,
+            isMain: false
+        )
+        #expect(main.shortLabel == "Screen 1")
+        #expect(main.displayLabel == "Screen 1 — Main (3420×2224)")
+        #expect(ext.displayLabel == "Screen 2 — DELL U2723QE (3840×2160)")
     }
 
     @Test("AppInfo exposes version and GitHub repository URL")
@@ -239,10 +263,12 @@ struct KeyComboAndSettingsTests {
         let custom = KeyCombo(keyCode: UInt32(kVK_ANSI_B), carbonModifiers: UInt32(cmdKey | shiftKey))
         store.setShortcut(custom, for: .openWhiteboard)
         store.settings.exportFormat = .jpeg
+        store.settings.targetDisplayID = 42
 
         let reloaded = SettingsStore(defaults: defaults)
         #expect(reloaded.settings.combo(for: .openWhiteboard) == custom)
         #expect(reloaded.settings.exportFormat == .jpeg)
+        #expect(reloaded.settings.targetDisplayID == 42)
     }
 }
 

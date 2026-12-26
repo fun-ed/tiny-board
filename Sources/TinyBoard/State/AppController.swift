@@ -8,8 +8,11 @@ public final class AppController {
     public let settingsStore: SettingsStore
     public let hotKeyManager: GlobalHotKeyManager
     private let overlayController: SelectionOverlayController
+    private var screenOverlayController: ScreenOverlayController?
     private var whiteboardController: WhiteboardWindowController?
+    private var screenObserver: NSObjectProtocol?
 
+    public var monitors: [MonitorInfo] = []
     public var lastStatusMessage: String?
     public var lastErrorMessage: String?
     public var isCapturing: Bool = false
@@ -18,7 +21,33 @@ public final class AppController {
         self.settingsStore = settingsStore
         self.hotKeyManager = GlobalHotKeyManager()
         self.overlayController = SelectionOverlayController()
+        refreshMonitors()
+        observeScreenChanges()
         startHotKeys()
+    }
+
+    public func refreshMonitors() {
+        monitors = MonitorService.detectMonitors()
+        if let preferred = settingsStore.settings.targetDisplayID,
+           !monitors.contains(where: { $0.displayID == preferred }) {
+            settingsStore.settings.targetDisplayID = nil
+        }
+    }
+
+    public func targetScreen() -> NSScreen? {
+        MonitorService.resolveScreen(preferredDisplayID: settingsStore.settings.targetDisplayID)
+    }
+
+    private func observeScreenChanges() {
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.refreshMonitors()
+            }
+        }
     }
 
     public func startHotKeys() {
@@ -43,7 +72,17 @@ public final class AppController {
             Task { await captureWindowFlow() }
         case .openWhiteboard:
             openBlankWhiteboard()
+        case .openScreenOverlay:
+            toggleScreenOverlay()
         }
+    }
+
+    public func toggleScreenOverlay() {
+        refreshMonitors()
+        if screenOverlayController == nil {
+            screenOverlayController = ScreenOverlayController(controller: self)
+        }
+        screenOverlayController?.toggle(on: targetScreen())
     }
 
     public func openBlankWhiteboard() {
@@ -100,7 +139,7 @@ public final class AppController {
         guard ensurePermission() else { return }
         await runCountdownIfNeeded()
         do {
-            let image = try await ScreenCaptureService.captureFullScreen()
+            let image = try await ScreenCaptureService.captureFullScreen(screen: targetScreen())
             handleCapturedImage(image)
         } catch {
             presentError(error)

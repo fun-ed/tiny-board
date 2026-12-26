@@ -30,6 +30,7 @@ public struct AppSettings: Sendable, Codable, Equatable {
     public var countdownSeconds: Int
     public var playShutterSound: Bool
     public var defaultBlankBackground: WhiteboardBackground
+    public var targetDisplayID: UInt32?
     public var shortcuts: [HotKeyAction: KeyCombo]
 
     public init(
@@ -41,6 +42,7 @@ public struct AppSettings: Sendable, Codable, Equatable {
         countdownSeconds: Int = 0,
         playShutterSound: Bool = true,
         defaultBlankBackground: WhiteboardBackground = .white,
+        targetDisplayID: UInt32? = nil,
         shortcuts: [HotKeyAction: KeyCombo] = AppSettings.defaultShortcuts
     ) {
         self.saveDirectoryPath = saveDirectoryPath
@@ -51,6 +53,7 @@ public struct AppSettings: Sendable, Codable, Equatable {
         self.countdownSeconds = countdownSeconds
         self.playShutterSound = playShutterSound
         self.defaultBlankBackground = defaultBlankBackground
+        self.targetDisplayID = targetDisplayID
         self.shortcuts = shortcuts
     }
 

@@ -74,6 +74,16 @@ struct SettingsView: View {
                     }
                 }
 
+                Picker("Output monitor", selection: Binding<UInt32?>(
+                    get: { settingsStore.settings.targetDisplayID },
+                    set: { settingsStore.settings.targetDisplayID = $0 }
+                )) {
+                    Text("Auto (Under Cursor)").tag(UInt32?.none)
+                    ForEach(controller.monitors) { monitor in
+                        Text(monitor.displayLabel).tag(Optional(monitor.displayID))
+                    }
+                }
+
                 Toggle("Play shutter sound", isOn: $settingsStore.settings.playShutterSound)
             }
         }

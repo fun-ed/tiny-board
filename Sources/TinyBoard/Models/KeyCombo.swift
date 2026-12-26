@@ -106,6 +106,11 @@ public struct KeyCombo: Sendable, Codable, Equatable, Hashable {
         keyCode: UInt32(kVK_ANSI_W),
         carbonModifiers: UInt32(controlKey | shiftKey)
     )
+
+    public static let defaultScreenOverlay = KeyCombo(
+        keyCode: UInt32(kVK_ANSI_D),
+        carbonModifiers: UInt32(controlKey | shiftKey)
+    )
 }
 
 public enum HotKeyAction: String, Sendable, Codable, CaseIterable, Identifiable {
@@ -113,6 +118,7 @@ public enum HotKeyAction: String, Sendable, Codable, CaseIterable, Identifiable 
     case captureFullScreen
     case captureWindow
     case openWhiteboard
+    case openScreenOverlay
 
     public var id: String { rawValue }
 
@@ -122,6 +128,7 @@ public enum HotKeyAction: String, Sendable, Codable, CaseIterable, Identifiable 
         case .captureFullScreen: return "Capture Full Screen"
         case .captureWindow: return "Capture Window"
         case .openWhiteboard: return "New Blank Whiteboard"
+        case .openScreenOverlay: return "Draw on Screen (Overlay)"
         }
     }
 
@@ -131,6 +138,7 @@ public enum HotKeyAction: String, Sendable, Codable, CaseIterable, Identifiable 
         case .captureFullScreen: return .defaultFullScreenCapture
         case .captureWindow: return .defaultWindowCapture
         case .openWhiteboard: return .defaultBlankWhiteboard
+        case .openScreenOverlay: return .defaultScreenOverlay
         }
     }
 
@@ -140,6 +148,7 @@ public enum HotKeyAction: String, Sendable, Codable, CaseIterable, Identifiable 
         case .captureFullScreen: return 2
         case .captureWindow: return 3
         case .openWhiteboard: return 4
+        case .openScreenOverlay: return 5
         }
     }
 }
