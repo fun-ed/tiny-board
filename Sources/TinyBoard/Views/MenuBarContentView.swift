@@ -56,6 +56,18 @@ struct MenuBarContentView: View {
         }
         .keyboardShortcut(",", modifiers: .command)
 
+        Divider()
+
+        Text(AppInfo.versionLabel)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+        Button("GitHub Repository") {
+            NSWorkspace.shared.open(AppInfo.repositoryURL)
+        }
+
+        Divider()
+
         Button("Quit TinyBoard") {
             controller.hotKeyManager.stop()
             NSApp.terminate(nil)

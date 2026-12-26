@@ -212,6 +212,13 @@ struct KeyComboAndSettingsTests {
         #expect(KeyCombo.defaultRegionCapture.hasRequiredModifier)
     }
 
+    @Test("AppInfo exposes version and GitHub repository URL")
+    func appInfoValues() {
+        #expect(AppInfo.name == "TinyBoard")
+        #expect(AppInfo.repositoryURLString == "https://github.com/fun-ed/tiny-board")
+        #expect(AppInfo.versionLabel.hasPrefix("TinyBoard v"))
+    }
+
     @Test("KeyCombo without ctrl/option/cmd fails modifier check")
     func keyComboRequiresModifier() {
         let bare = KeyCombo(keyCode: UInt32(kVK_ANSI_A), carbonModifiers: UInt32(shiftKey))

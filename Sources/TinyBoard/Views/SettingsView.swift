@@ -18,6 +18,9 @@ struct SettingsView: View {
 
             permissionsTab
                 .tabItem { Label("Permissions", systemImage: "lock.shield") }
+
+            aboutTab
+                .tabItem { Label("About", systemImage: "info.circle") }
         }
         .padding(16)
         .frame(width: 520, height: 390)
@@ -165,6 +168,28 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private var aboutTab: some View {
+        VStack(spacing: 14) {
+            if let icon = NSApp.applicationIconImage {
+                Image(nsImage: icon)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 72, height: 72)
+            }
+            Text(AppInfo.name)
+                .font(.title2.bold())
+            Text("Version \(AppInfo.version) (Build \(AppInfo.buildNumber))")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Link(AppInfo.repositoryURLString, destination: AppInfo.repositoryURL)
+                .font(.callout)
+            Text("Lightweight macOS menu bar screenshot & vector whiteboard tool.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func chooseSaveFolder() {
