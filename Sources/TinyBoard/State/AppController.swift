@@ -74,6 +74,8 @@ public final class AppController {
             openBlankWhiteboard()
         case .openScreenOverlay:
             toggleScreenOverlay()
+        case .toggleOverlayClickThrough:
+            screenOverlayController?.toggleClickThrough()
         }
     }
 

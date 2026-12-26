@@ -109,6 +109,11 @@ public final class ScreenOverlayController {
         }
     }
 
+    public func toggleClickThrough() {
+        guard isVisible else { return }
+        setClickThrough(!isClickThrough)
+    }
+
     public func setClickThrough(_ enabled: Bool) {
         isClickThrough = enabled
         canvasPanel?.ignoresMouseEvents = enabled
@@ -198,6 +203,11 @@ public final class ScreenOverlayController {
             guard let self, let doc = self.document else { return event }
             let isTyping = doc.editingTextItemID != nil || (NSApp.keyWindow?.firstResponder is NSTextView)
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+
+            if event.keyCode == 48 && !isTyping { // Tab toggles Click-Through mode
+                self.toggleClickThrough()
+                return nil
+            }
 
             if event.keyCode == 53 && !isTyping { // Escape closes overlay
                 self.close()
@@ -690,7 +700,7 @@ private struct OverlayToolbarView: View {
                     .foregroundStyle(isClickThrough ? .orange : .primary)
             }
             .buttonStyle(.plain)
-            .help(isClickThrough ? "Resume Drawing" : "Click-Through Mode")
+            .help(clickThroughTooltip)
 
             Button(action: onCopy) {
                 Image(systemName: "doc.on.doc")
@@ -718,5 +728,10 @@ private struct OverlayToolbarView: View {
             Capsule().stroke(Color.primary.opacity(0.14), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.28), radius: 12, x: 0, y: 4)
+    }
+
+    private var clickThroughTooltip: String {
+        let key = controller.settingsStore.settings.combo(for: .toggleOverlayClickThrough)?.displayString ?? "⌃⇧X"
+        return isClickThrough ? "Resume Drawing (\(key))" : "Click-Through Mode (\(key) / Tab)"
     }
 }

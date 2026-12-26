@@ -210,6 +210,7 @@ struct KeyComboAndSettingsTests {
         #expect(KeyCombo.defaultWindowCapture.displayString == "⌃⇧6")
         #expect(KeyCombo.defaultBlankWhiteboard.displayString == "⌃⇧W")
         #expect(KeyCombo.defaultScreenOverlay.displayString == "⌃⇧D")
+        #expect(KeyCombo.defaultToggleClickThrough.displayString == "⌃⇧X")
         #expect(KeyCombo.defaultRegionCapture.hasRequiredModifier)
     }
 

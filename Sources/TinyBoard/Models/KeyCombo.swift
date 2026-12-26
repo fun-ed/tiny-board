@@ -111,6 +111,11 @@ public struct KeyCombo: Sendable, Codable, Equatable, Hashable {
         keyCode: UInt32(kVK_ANSI_D),
         carbonModifiers: UInt32(controlKey | shiftKey)
     )
+
+    public static let defaultToggleClickThrough = KeyCombo(
+        keyCode: UInt32(kVK_ANSI_X),
+        carbonModifiers: UInt32(controlKey | shiftKey)
+    )
 }
 
 public enum HotKeyAction: String, Sendable, Codable, CaseIterable, Identifiable {
@@ -119,6 +124,7 @@ public enum HotKeyAction: String, Sendable, Codable, CaseIterable, Identifiable 
     case captureWindow
     case openWhiteboard
     case openScreenOverlay
+    case toggleOverlayClickThrough
 
     public var id: String { rawValue }
 
@@ -129,6 +135,7 @@ public enum HotKeyAction: String, Sendable, Codable, CaseIterable, Identifiable 
         case .captureWindow: return "Capture Window"
         case .openWhiteboard: return "New Blank Whiteboard"
         case .openScreenOverlay: return "Draw on Screen (Overlay)"
+        case .toggleOverlayClickThrough: return "Toggle Click-Through (Overlay)"
         }
     }
 
@@ -139,6 +146,7 @@ public enum HotKeyAction: String, Sendable, Codable, CaseIterable, Identifiable 
         case .captureWindow: return .defaultWindowCapture
         case .openWhiteboard: return .defaultBlankWhiteboard
         case .openScreenOverlay: return .defaultScreenOverlay
+        case .toggleOverlayClickThrough: return .defaultToggleClickThrough
         }
     }
 
@@ -149,6 +157,7 @@ public enum HotKeyAction: String, Sendable, Codable, CaseIterable, Identifiable 
         case .captureWindow: return 3
         case .openWhiteboard: return 4
         case .openScreenOverlay: return 5
+        case .toggleOverlayClickThrough: return 6
         }
     }
 }
