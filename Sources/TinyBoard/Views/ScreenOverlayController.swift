@@ -5,6 +5,7 @@ import SwiftUI
 public final class ScreenOverlayController {
     private let controller: AppController
     private var canvasPanel: TransparentOverlayPanel?
+    private var canvasView: TransparentOverlayCanvasView?
     private var toolbarPanel: FloatingToolbarPanel?
     private var currentScreen: NSScreen?
     private var document: AnnotationDocument?
@@ -40,11 +41,13 @@ public final class ScreenOverlayController {
         document = doc
 
         let canvas = TransparentOverlayPanel(frame: screen.frame)
-        let canvasHost = NSHostingController(rootView: TransparentDrawingSurface(document: doc))
-        canvasHost.view.wantsLayer = true
-        canvasHost.view.layer?.backgroundColor = .clear
-        canvas.contentViewController = canvasHost
+        let view = TransparentOverlayCanvasView(
+            frame: CGRect(origin: .zero, size: screen.frame.size),
+            document: doc
+        )
+        canvas.contentView = view
         canvasPanel = canvas
+        canvasView = view
 
         let toolbarView = OverlayToolbarView(
             document: doc,
@@ -54,6 +57,9 @@ public final class ScreenOverlayController {
                 set: { [weak self] newValue in self?.setClickThrough(newValue) }
             ),
             currentDisplayID: MonitorService.displayID(for: screen),
+            onDocumentChanged: { [weak self] in
+                self?.canvasView?.needsDisplay = true
+            },
             onSwitchMonitor: { [weak self] displayID in
                 self?.moveToMonitor(displayID: displayID)
             },
@@ -71,10 +77,10 @@ public final class ScreenOverlayController {
         toolbarHost.view.wantsLayer = true
         toolbarHost.view.layer?.backgroundColor = .clear
 
-        let toolbarSize = NSSize(width: 820, height: 56)
+        let toolbarSize = NSSize(width: 820, height: 58)
         let toolbarOrigin = NSPoint(
             x: screen.frame.midX - toolbarSize.width / 2,
-            y: screen.frame.maxY - toolbarSize.height - 46
+            y: screen.frame.maxY - toolbarSize.height - 50
         )
         let toolbar = FloatingToolbarPanel(frame: NSRect(origin: toolbarOrigin, size: toolbarSize))
         toolbar.contentViewController = toolbarHost
@@ -82,8 +88,10 @@ public final class ScreenOverlayController {
 
         canvas.orderFrontRegardless()
         toolbar.orderFrontRegardless()
-        canvas.makeKey()
         NSApp.activate(ignoringOtherApps: true)
+        canvas.makeKey()
+        canvas.makeFirstResponder(view)
+        view.needsDisplay = true
         installKeyMonitor()
     }
 
@@ -96,6 +104,7 @@ public final class ScreenOverlayController {
                 for item in existingItems {
                     doc.addItem(item, recordUndo: false)
                 }
+                canvasView?.needsDisplay = true
             }
         }
     }
@@ -103,19 +112,26 @@ public final class ScreenOverlayController {
     public func setClickThrough(_ enabled: Bool) {
         isClickThrough = enabled
         canvasPanel?.ignoresMouseEvents = enabled
+        canvasView?.isDrawingEnabled = !enabled
+        canvasView?.needsDisplay = true
         if enabled {
             toolbarPanel?.orderFrontRegardless()
         } else {
             canvasPanel?.makeKeyAndOrderFront(nil)
+            if let view = canvasView {
+                canvasPanel?.makeFirstResponder(view)
+            }
             toolbarPanel?.orderFrontRegardless()
         }
     }
 
     public func close() {
         removeKeyMonitor()
+        canvasView?.commitActiveTextEditor()
         canvasPanel?.orderOut(nil)
         canvasPanel?.close()
         canvasPanel = nil
+        canvasView = nil
         toolbarPanel?.orderOut(nil)
         toolbarPanel?.close()
         toolbarPanel = nil
@@ -126,6 +142,7 @@ public final class ScreenOverlayController {
 
     private func captureAndSave(copyOnly: Bool) async {
         guard let screen = currentScreen, let doc = document else { return }
+        canvasView?.commitActiveTextEditor()
         guard ScreenCaptureService.hasPermission() else {
             _ = ScreenCaptureService.requestPermission()
             return
@@ -192,6 +209,7 @@ public final class ScreenOverlayController {
                 switch chars {
                 case "z":
                     if flags.contains(.shift) { doc.redo() } else { doc.undo() }
+                    self.canvasView?.needsDisplay = true
                     return nil
                 case "s":
                     Task { await self.captureAndSave(copyOnly: false) }
@@ -206,10 +224,20 @@ public final class ScreenOverlayController {
 
             if isTyping { return event }
 
+            if event.keyCode == 51 || event.keyCode == 117 {
+                if let selectedID = doc.selectedItemID {
+                    doc.removeItem(id: selectedID)
+                    self.canvasView?.needsDisplay = true
+                    return nil
+                }
+            }
+
             if let chars = event.charactersIgnoringModifiers, let first = chars.first,
                !flags.contains(.control), !flags.contains(.option),
                let tool = DrawingTool.from(keyCharacter: first) {
+                self.setClickThrough(false)
                 doc.selectedTool = tool
+                self.canvasView?.needsDisplay = true
                 return nil
             }
 
@@ -266,193 +294,291 @@ private final class FloatingToolbarPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-private struct TransparentDrawingSurface: View {
-    @Bindable var document: AnnotationDocument
+@MainActor
+private final class TransparentOverlayCanvasView: NSView, NSTextFieldDelegate {
+    private let document: AnnotationDocument
+    private var draftItem: AnnotationItem?
+    private var dragStart: CanvasPoint?
+    private var lastDragLocation: CanvasPoint?
+    private var didRecordEraseUndo = false
+    private var activeTextField: NSTextField?
+    private var activeTextItemID: UUID?
 
-    @State private var draftItem: AnnotationItem?
-    @State private var dragStart: CanvasPoint?
-    @State private var lastDragLocation: CanvasPoint?
-    @State private var didRecordEraseUndo = false
-    @FocusState private var focusedTextID: UUID?
+    var isDrawingEnabled: Bool = true
 
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            // Very subtle tint keeps cursor tracking reliable across transparent pixels.
-            Color.black.opacity(0.004)
-
-            Canvas { context, _ in
-                context.withCGContext { cgCtx in
-                    cgCtx.setLineCap(.round)
-                    cgCtx.setLineJoin(.round)
-                    for item in document.items {
-                        if item.id == document.editingTextItemID { continue }
-                        ImageExportService.draw(item: item, in: cgCtx)
-                    }
-                    if let draft = draftItem {
-                        ImageExportService.draw(item: draft, in: cgCtx)
-                    }
-                    if let selectedID = document.selectedItemID,
-                       let selected = document.items.first(where: { $0.id == selectedID }) {
-                        let box = selected.boundingBox.expanded(by: 4).cgRect
-                        cgCtx.setStrokeColor(RGBAColor.blue.cgColor)
-                        cgCtx.setLineWidth(1.5)
-                        cgCtx.setLineDash(phase: 0, lengths: [6, 4])
-                        cgCtx.stroke(box)
-                    }
-                }
-            }
-            .contentShape(Rectangle())
-            .gesture(drawingGesture())
-
-            if let editingID = document.editingTextItemID,
-               let item = document.items.first(where: { $0.id == editingID }),
-               case let .text(origin, text, fontSize, color, hasBackground) = item.payload {
-                TextField("Type text...", text: Binding(
-                    get: {
-                        if let current = document.items.first(where: { $0.id == editingID }),
-                           case let .text(_, value, _, _, _) = current.payload {
-                            return value
-                        }
-                        return text
-                    },
-                    set: { newValue in
-                        document.updateText(id: editingID, newText: newValue, removeIfEmpty: false)
-                    }
-                ), axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.system(size: max(fontSize, 12), weight: .medium))
-                .foregroundStyle(Color(red: color.red, green: color.green, blue: color.blue))
-                .padding(.horizontal, hasBackground ? 10 : 4)
-                .padding(.vertical, hasBackground ? 7 : 3)
-                .frame(minWidth: 120, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(hasBackground ? Color.white.opacity(0.92) : Color.clear)
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.accentColor, lineWidth: 1.5))
-                )
-                .focused($focusedTextID, equals: editingID)
-                .offset(x: origin.x, y: origin.y)
-                .onAppear { focusedTextID = editingID }
-                .onSubmit {
-                    document.updateText(id: editingID, newText: text, removeIfEmpty: true)
-                    document.editingTextItemID = nil
-                }
-            }
-        }
-        .ignoresSafeArea()
+    init(frame frameRect: NSRect, document: AnnotationDocument) {
+        self.document = document
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.clear.cgColor
     }
 
-    private func drawingGesture() -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { value in
-                let isShift = NSEvent.modifierFlags.contains(.shift)
-                let start = CanvasPoint(value.startLocation)
-                let current = CanvasPoint(value.location)
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
 
-                if document.editingTextItemID != nil {
-                    document.editingTextItemID = nil
-                    return
-                }
+    // Use top-left origin so coordinates match ImageExportService directly.
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
 
-                switch document.selectedTool {
-                case .select:
-                    if dragStart == nil {
-                        dragStart = start
-                        lastDragLocation = start
-                        document.selectedItemID = document.topItemID(at: start)
-                        if document.selectedItemID != nil {
-                            document.pushUndoSnapshot()
-                        }
-                    } else if let selectedID = document.selectedItemID, let last = lastDragLocation {
-                        document.moveItem(id: selectedID, dx: current.x - last.x, dy: current.y - last.y)
-                        lastDragLocation = current
-                    }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        isDrawingEnabled
+    }
 
-                case .pen, .highlighter:
-                    let isHighlighter = document.selectedTool == .highlighter
-                    if var draft = draftItem,
-                       case let .stroke(points, color, width, hl) = draft.payload {
-                        if let last = points.last, last.distance(to: current) >= 1.5 {
-                            var updated = points
-                            updated.append(current)
-                            draft.payload = .stroke(points: updated, color: color, lineWidth: width, isHighlighter: hl)
-                            draftItem = draft
-                        }
-                    } else {
-                        draftItem = AnnotationItem(
-                            payload: .stroke(
-                                points: [start, current],
-                                color: document.strokeColor,
-                                lineWidth: document.lineWidth,
-                                isHighlighter: isHighlighter
-                            )
-                        )
-                    }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard isDrawingEnabled else { return nil }
+        if let tf = activeTextField, tf.frame.contains(point) {
+            return tf
+        }
+        return bounds.contains(point) ? self : nil
+    }
 
-                case .line, .arrow:
-                    draftItem = AnnotationItem(
-                        payload: .line(
-                            start: start,
-                            end: current,
-                            color: document.strokeColor,
-                            lineWidth: document.lineWidth,
-                            hasArrow: document.selectedTool == .arrow
-                        )
-                    )
+    override func resetCursorRects() {
+        if isDrawingEnabled {
+            addCursorRect(bounds, cursor: .crosshair)
+        }
+    }
 
-                case .rectangle:
-                    draftItem = AnnotationItem(
-                        payload: .rectangle(
-                            rect: CanvasRect(from: start, to: current, squareLocked: isShift),
-                            color: document.strokeColor,
-                            lineWidth: document.lineWidth,
-                            isFilled: document.fillShapes,
-                            cornerRadius: 4
-                        )
-                    )
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
 
-                case .ellipse:
-                    draftItem = AnnotationItem(
-                        payload: .ellipse(
-                            rect: CanvasRect(from: start, to: current, squareLocked: isShift),
-                            color: document.strokeColor,
-                            lineWidth: document.lineWidth,
-                            isFilled: document.fillShapes
-                        )
-                    )
+        // Keep alpha >= 0.02 so WindowServer reliably routes pointer events to this overlay.
+        if isDrawingEnabled {
+            ctx.setFillColor(NSColor(white: 0.0, alpha: 0.02).cgColor)
+            ctx.fill(bounds)
 
-                case .eraser:
-                    if document.erase(at: current, tolerance: max(document.lineWidth * 1.6, 12), recordUndo: !didRecordEraseUndo) {
-                        didRecordEraseUndo = true
-                    }
+            ctx.saveGState()
+            ctx.setStrokeColor(NSColor.systemBlue.withAlphaComponent(0.65).cgColor)
+            ctx.setLineWidth(4.0)
+            ctx.stroke(bounds.insetBy(dx: 2, dy: 2))
+            ctx.restoreGState()
+        }
 
-                case .text:
-                    break
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+
+        for item in document.items {
+            if item.id == activeTextItemID { continue }
+            ImageExportService.draw(item: item, in: ctx)
+        }
+        if let draft = draftItem {
+            ImageExportService.draw(item: draft, in: ctx)
+        }
+        if let selectedID = document.selectedItemID,
+           let selected = document.items.first(where: { $0.id == selectedID }) {
+            let box = selected.boundingBox.expanded(by: 4).cgRect
+            ctx.saveGState()
+            ctx.setStrokeColor(RGBAColor.blue.cgColor)
+            ctx.setLineWidth(1.5)
+            ctx.setLineDash(phase: 0, lengths: [6, 4])
+            ctx.stroke(box)
+            ctx.restoreGState()
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard isDrawingEnabled else { return }
+        if activeTextField != nil {
+            commitActiveTextEditor()
+            return
+        }
+
+        let point = CanvasPoint(convert(event.locationInWindow, from: nil))
+        dragStart = point
+        lastDragLocation = point
+        didRecordEraseUndo = false
+
+        switch document.selectedTool {
+        case .select:
+            document.selectedItemID = document.topItemID(at: point)
+            if document.selectedItemID != nil {
+                document.pushUndoSnapshot()
+            }
+            needsDisplay = true
+
+        case .pen, .highlighter:
+            draftItem = AnnotationItem(
+                payload: .stroke(
+                    points: [point],
+                    color: document.strokeColor,
+                    lineWidth: document.lineWidth,
+                    isHighlighter: document.selectedTool == .highlighter
+                )
+            )
+            needsDisplay = true
+
+        case .line, .arrow:
+            draftItem = AnnotationItem(
+                payload: .line(
+                    start: point,
+                    end: point,
+                    color: document.strokeColor,
+                    lineWidth: document.lineWidth,
+                    hasArrow: document.selectedTool == .arrow
+                )
+            )
+            needsDisplay = true
+
+        case .rectangle:
+            draftItem = AnnotationItem(
+                payload: .rectangle(
+                    rect: CanvasRect(from: point, to: point),
+                    color: document.strokeColor,
+                    lineWidth: document.lineWidth,
+                    isFilled: document.fillShapes,
+                    cornerRadius: 4
+                )
+            )
+            needsDisplay = true
+
+        case .ellipse:
+            draftItem = AnnotationItem(
+                payload: .ellipse(
+                    rect: CanvasRect(from: point, to: point),
+                    color: document.strokeColor,
+                    lineWidth: document.lineWidth,
+                    isFilled: document.fillShapes
+                )
+            )
+            needsDisplay = true
+
+        case .eraser:
+            if document.erase(at: point, tolerance: max(document.lineWidth * 1.6, 14), recordUndo: true) {
+                didRecordEraseUndo = true
+                needsDisplay = true
+            }
+
+        case .text:
+            beginTextEditor(at: point)
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard isDrawingEnabled, let start = dragStart else { return }
+        let current = CanvasPoint(convert(event.locationInWindow, from: nil))
+        let isShift = event.modifierFlags.contains(.shift)
+
+        switch document.selectedTool {
+        case .select:
+            if let selectedID = document.selectedItemID, let last = lastDragLocation {
+                document.moveItem(id: selectedID, dx: current.x - last.x, dy: current.y - last.y)
+                lastDragLocation = current
+                needsDisplay = true
+            }
+
+        case .pen, .highlighter:
+            if var draft = draftItem,
+               case let .stroke(points, color, width, hl) = draft.payload {
+                if let last = points.last, last.distance(to: current) >= 1.5 {
+                    var updated = points
+                    updated.append(current)
+                    draft.payload = .stroke(points: updated, color: color, lineWidth: width, isHighlighter: hl)
+                    draftItem = draft
+                    needsDisplay = true
                 }
             }
-            .onEnded { value in
-                let start = CanvasPoint(value.startLocation)
-                if document.selectedTool == .text, document.editingTextItemID == nil {
-                    let item = AnnotationItem(
-                        payload: .text(
-                            origin: start,
-                            text: "",
-                            fontSize: document.fontSize,
-                            color: document.strokeColor,
-                            hasBackground: document.textHasBackground
-                        )
-                    )
-                    document.addItem(item, recordUndo: true)
-                    document.selectedItemID = item.id
-                    document.editingTextItemID = item.id
-                } else if let draft = draftItem {
-                    document.addItem(draft, recordUndo: true)
-                    draftItem = nil
-                }
-                dragStart = nil
-                lastDragLocation = nil
-                didRecordEraseUndo = false
+
+        case .line, .arrow:
+            draftItem = AnnotationItem(
+                payload: .line(
+                    start: start,
+                    end: current,
+                    color: document.strokeColor,
+                    lineWidth: document.lineWidth,
+                    hasArrow: document.selectedTool == .arrow
+                )
+            )
+            needsDisplay = true
+
+        case .rectangle:
+            draftItem = AnnotationItem(
+                payload: .rectangle(
+                    rect: CanvasRect(from: start, to: current, squareLocked: isShift),
+                    color: document.strokeColor,
+                    lineWidth: document.lineWidth,
+                    isFilled: document.fillShapes,
+                    cornerRadius: 4
+                )
+            )
+            needsDisplay = true
+
+        case .ellipse:
+            draftItem = AnnotationItem(
+                payload: .ellipse(
+                    rect: CanvasRect(from: start, to: current, squareLocked: isShift),
+                    color: document.strokeColor,
+                    lineWidth: document.lineWidth,
+                    isFilled: document.fillShapes
+                )
+            )
+            needsDisplay = true
+
+        case .eraser:
+            if document.erase(at: current, tolerance: max(document.lineWidth * 1.6, 14), recordUndo: !didRecordEraseUndo) {
+                didRecordEraseUndo = true
+                needsDisplay = true
             }
+
+        case .text:
+            break
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard isDrawingEnabled else { return }
+        if let draft = draftItem {
+            document.addItem(draft, recordUndo: true)
+            draftItem = nil
+            needsDisplay = true
+        }
+        dragStart = nil
+        lastDragLocation = nil
+        didRecordEraseUndo = false
+    }
+
+    private func beginTextEditor(at point: CanvasPoint) {
+        let item = AnnotationItem(
+            payload: .text(
+                origin: point,
+                text: "",
+                fontSize: document.fontSize,
+                color: document.strokeColor,
+                hasBackground: document.textHasBackground
+            )
+        )
+        document.addItem(item, recordUndo: true)
+        document.selectedItemID = item.id
+        document.editingTextItemID = item.id
+        activeTextItemID = item.id
+
+        let tf = NSTextField(frame: NSRect(x: point.x, y: point.y, width: 220, height: max(document.fontSize * 1.8, 34)))
+        tf.font = NSFont.systemFont(ofSize: CGFloat(document.fontSize), weight: .medium)
+        tf.textColor = NSColor(srgbRed: document.strokeColor.red, green: document.strokeColor.green, blue: document.strokeColor.blue, alpha: 1.0)
+        tf.backgroundColor = document.textHasBackground ? NSColor.white.withAlphaComponent(0.92) : .clear
+        tf.isBordered = true
+        tf.focusRingType = .default
+        tf.placeholderString = "Type text..."
+        tf.delegate = self
+        addSubview(tf)
+        window?.makeFirstResponder(tf)
+        activeTextField = tf
+        needsDisplay = true
+    }
+
+    func commitActiveTextEditor() {
+        guard let tf = activeTextField, let id = activeTextItemID else { return }
+        let value = tf.stringValue
+        tf.removeFromSuperview()
+        activeTextField = nil
+        activeTextItemID = nil
+        document.editingTextItemID = nil
+        document.updateText(id: id, newText: value, removeIfEmpty: true)
+        needsDisplay = true
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        commitActiveTextEditor()
     }
 }
 
@@ -461,6 +587,7 @@ private struct OverlayToolbarView: View {
     let controller: AppController
     @Binding var isClickThrough: Bool
     let currentDisplayID: UInt32?
+    let onDocumentChanged: () -> Void
     let onSwitchMonitor: (UInt32) -> Void
     let onSave: () -> Void
     let onCopy: () -> Void
@@ -472,6 +599,7 @@ private struct OverlayToolbarView: View {
                 Button {
                     isClickThrough = false
                     document.selectedTool = tool
+                    onDocumentChanged()
                 } label: {
                     Image(systemName: tool.systemImage)
                         .font(.system(size: 13, weight: .semibold))
@@ -501,20 +629,35 @@ private struct OverlayToolbarView: View {
 
             Divider().frame(height: 20)
 
-            Button { document.undo() } label: { Image(systemName: "arrow.uturn.backward") }
-                .disabled(!document.canUndo)
-                .buttonStyle(.plain)
-                .help("Undo (⌘Z)")
+            Button {
+                document.undo()
+                onDocumentChanged()
+            } label: {
+                Image(systemName: "arrow.uturn.backward")
+            }
+            .disabled(!document.canUndo)
+            .buttonStyle(.plain)
+            .help("Undo (⌘Z)")
 
-            Button { document.redo() } label: { Image(systemName: "arrow.uturn.forward") }
-                .disabled(!document.canRedo)
-                .buttonStyle(.plain)
-                .help("Redo (⇧⌘Z)")
+            Button {
+                document.redo()
+                onDocumentChanged()
+            } label: {
+                Image(systemName: "arrow.uturn.forward")
+            }
+            .disabled(!document.canRedo)
+            .buttonStyle(.plain)
+            .help("Redo (⇧⌘Z)")
 
-            Button { document.clearAnnotations() } label: { Image(systemName: "trash") }
-                .disabled(document.items.isEmpty)
-                .buttonStyle(.plain)
-                .help("Clear")
+            Button {
+                document.clearAnnotations()
+                onDocumentChanged()
+            } label: {
+                Image(systemName: "trash")
+            }
+            .disabled(document.items.isEmpty)
+            .buttonStyle(.plain)
+            .help("Clear")
 
             if controller.monitors.count > 1 {
                 Divider().frame(height: 20)

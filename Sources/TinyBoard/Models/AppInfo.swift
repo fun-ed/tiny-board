@@ -2,7 +2,7 @@ import Foundation
 
 public enum AppInfo {
     public static let name = "TinyBoard"
-    public static let defaultVersion = "0.3.0"
+    public static let defaultVersion = "0.3.1"
     public static let repositoryURLString = "https://github.com/fun-ed/tiny-board"
     public static let repositoryURL = URL(string: repositoryURLString)!
 
