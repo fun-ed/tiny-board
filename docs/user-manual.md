@@ -17,6 +17,8 @@ TinyBoard 是一款輕量級 macOS 選單列截圖與白板標註工具，靈感
 | Capture Full Screen（全螢幕截圖 → Whiteboard） | `⌃⇧4` (`Ctrl + Shift + 4`) |
 | Capture Window（游標下視窗截圖 → Whiteboard） | `⌃⇧6` (`Ctrl + Shift + 6`) |
 | New Blank Whiteboard（開啟空白白板） | `⌃⇧W` (`Ctrl + Shift + W`) |
+| Draw on Screen（透明螢幕白板） | `⌃⇧D` (`Ctrl + Shift + D`) |
+| Toggle Click-Through（切換穿透點擊） | `⌃⇧X`（畫圖中亦可按 `Tab`） |
 
 可隨時在 **Settings → Shortcuts** 點擊欄位重新錄製、清除或點擊 **Reset to Defaults** 還原預設值。
 
@@ -51,7 +53,18 @@ TinyBoard 是一款輕量級 macOS 選單列截圖與白板標註工具，靈感
 - **Save As**：`⇧⌘S`（自訂檔名與位置）
 - **Quick Save & Close**：`⌘↵`
 
-## 6. 偏好設定 (Settings)
+## 6. 透明螢幕白板（Draw on Screen）與 Click-Through 教學
+
+![TinyBoard Transparent Screen Overlay & Click-Through Demo](assets/overlay-click-through-demo.gif)
+
+1. 按 **`⌃⇧D`** 開啟透明螢幕白板（螢幕邊緣顯示藍色細框與十字游標）。
+2. 使用單鍵工具（`P`、`H`、`L`、`A`、`R`、`O`、`T`、`E`、`V`）直接在現有畫面上標註。
+3. 要操作原本 App 按鈕時，按 **`Tab`** 或 **`⌃⇧X`**（或工具列 👆 圖示）進入 **Click-Through** 模式：標註會保留在畫面上，滑鼠直接穿透點擊下層視窗。
+4. 要繼續畫圖時，在任何 App 中按全域熱鍵 **`⌃⇧X`** 即可回到畫圖模式。
+5. 多螢幕環境可於 menu bar **Output Monitor**、Settings 或浮動工具列螢幕圖示直接切換 `Screen 1` / `Screen 2` / `Screen 3`。
+6. 按 **`⌘S`** 儲存含螢幕與標註的合成截圖，或 **`⌘C`** 複製；按 **`Esc`** 關閉白板。
+
+## 7. 偏好設定 (Settings)
 
 點擊 menu bar 圖示 → **Settings…**（或 `⌘,`）：
 - **General**：儲存資料夾、輸出格式（PNG / JPEG）、JPEG 品質、儲存時自動複製到剪貼簿、截圖後自動開啟 Whiteboard、倒數計時（Off / 3s / 5s）、預設空白白板背景（White / Dark / Grid / Dot Grid）、快門音效。
