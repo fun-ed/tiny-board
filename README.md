@@ -4,6 +4,9 @@
 
 Built with **Swift 6.4** (strict concurrency), **SwiftUI**, **AppKit**, **ScreenCaptureKit**, **CoreGraphics**, **CoreText**, and **Carbon.HIToolbox** — **zero third-party runtime dependencies**.
 
+> **需要螢幕錄影、麥克風錄音或 Webcam 錄影？**
+> TinyBoard 專注於輕量級截圖與白板標註。如果需要 **screen recorder、mic record、webcam record**（含 Webcam + Screen 子母畫面），請使用 **[QuickRecorderNext](https://github.com/fun-ed/QuickRecorderNext)**。
+
 ## 教學動畫：透明螢幕白板與 Click-Through
 
 ![TinyBoard Transparent Screen Overlay & Click-Through Demo](docs/assets/overlay-click-through-demo.gif)
